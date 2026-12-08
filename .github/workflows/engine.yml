@@ -1,0 +1,25 @@
+name: build-engine
+on: [workflow_dispatch, push]
+jobs:
+  dex:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o engine-kit.zip
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build classes.dex
+        run: |
+          set -e
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar
+          D8=$(ls "$SDK"/build-tools/*/d8 | sort -V | tail -1)
+          mkdir -p stubs-out classes out
+          javac --release 8 -cp "$JAR" -d stubs-out stubs/com/apkstudio/shell/Main.java
+          javac --release 8 -cp "$JAR:stubs-out" -d classes src/com/apkstudio/shell/Plus.java
+          "$D8" --release --min-api 24 --lib "$JAR" --classpath stubs-out --output out base.dex classes/com/apkstudio/shell/*.class
+          test "$(ls out/*.dex | wc -l)" = 1
+          grep -a -q 'Lcom/apkstudio/shell/Plus;' out/classes.dex
+          grep -a -q 'Lcom/apkstudio/shell/KeepAlive;' out/classes.dex
+      - uses: actions/upload-artifact@v4
+        with: { name: engine, path: out/classes.dex }
